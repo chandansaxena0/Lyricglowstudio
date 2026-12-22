@@ -1,0 +1,68 @@
+name: Auto Build APK from ZIP
+
+on:
+  push:
+    paths:
+      - '*.zip'
+      - '.github/workflows/build-from-zip.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Find & Unzip uploaded project ZIP
+        run: |
+          ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1 || true)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Koi .zip file nahi mili repo root me!"
+            exit 1
+          fi
+          echo "Extracting $ZIP_FILE ..."
+          rm -rf build_src
+          mkdir -p build_src
+          unzip -o "$ZIP_FILE" -d build_src
+          PROJ_DIR=$(dirname "$(find build_src -name 'settings.gradle.kts' | head -n 1)")
+          echo "PROJ_DIR=$PROJ_DIR" >> "$GITHUB_ENV"
+          echo "Project root detected at: $PROJ_DIR"
+
+      - name: Download Google Fonts (.ttf)
+        run: |
+          FONT_DIR="$PROJ_DIR/app/src/main/res/font"
+          mkdir -p "$FONT_DIR"
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/plusjakartasans/PlusJakartaSans%5Bwght%5D.ttf" -o "$FONT_DIR/plus_jakarta_sans.ttf"
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf" -o "$FONT_DIR/inter.ttf"
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/poppins/Poppins-Bold.ttf" -o "$FONT_DIR/poppins.ttf"
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/syne/Syne%5Bwght%5D.ttf" -o "$FONT_DIR/syne.ttf"
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf" -o "$FONT_DIR/playfair_display.ttf"
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/spacegrotesk/SpaceGrotesk%5Bwght%5D.ttf" -o "$FONT_DIR/space_grotesk.ttf"
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/oswald/Oswald%5Bwght%5D.ttf" -o "$FONT_DIR/oswald.ttf"
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/caveat/Caveat%5Bwght%5D.ttf" -o "$FONT_DIR/caveat.ttf"
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/dmserifdisplay/DMSerifDisplay-Regular.ttf" -o "$FONT_DIR/dm_serif_display.ttf"
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf" -o "$FONT_DIR/jetbrains_mono.ttf"
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/bebasneue/BebasNeue-Regular.ttf" -o "$FONT_DIR/bebas_neue.ttf"
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/cinzel/Cinzel%5Bwght%5D.ttf" -o "$FONT_DIR/cinzel.ttf"
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        working-directory: ${{ env.PROJ_DIR }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LyricGlowClone-Debug-APK
+          path: ${{ env.PROJ_DIR }}/app/build/outputs/apk/debug/app-debug.apk
